@@ -95,6 +95,7 @@ export async function ideasRoutes(fastify: FastifyInstance) {
 
     const ideas = await prisma.idea.findMany({
       where: {
+        listed: true,
         platform,
         status,
         difficulty: difficulty ? Number(difficulty) : undefined,

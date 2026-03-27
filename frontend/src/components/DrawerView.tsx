@@ -13,6 +13,7 @@ import {
   type ScheduledPostStatus,
 } from "../hooks/useEditableEvent";
 import { AddIdeaToCalendar } from "../api/addIdeaToCalendar";
+import { addCalendarIdeaDirect } from "../api/addCalendarIdeaDirect";
 import { putScheduledPost } from "../api/putScheduledPost";
 import { removeIdeaFromCalendar } from "../api/removeIdeaFromCalendar";
 import { DatePickerDialog } from "./reusableComponents/DatePickerDialog";
@@ -111,8 +112,12 @@ export const DrawerView = ({
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [directTitle, setDirectTitle] = useState("");
+  const [directDescription, setDirectDescription] = useState("");
+  const [directPlatform, setDirectPlatform] = useState<Idea["platform"]>("BOOKTOK");
+  const [directDifficulty, setDirectDifficulty] = useState<Idea["difficulty"]>(2);
   const [actionLoading, setActionLoading] = useState<
-    "schedule" | "move" | "remove" | null
+    "schedule" | "move" | "remove" | "direct-add" | null
   >(null);
   const {
     values,
@@ -402,6 +407,43 @@ export const DrawerView = ({
     }
   };
 
+  const handleDirectAdd = async () => {
+    if (!date) {
+      setActionError("Select a date first");
+      return;
+    }
+
+    const trimmedTitle = directTitle.trim();
+    if (!trimmedTitle) {
+      setActionError("A title is required");
+      return;
+    }
+
+    setActionLoading("direct-add");
+    setActionError(null);
+
+    try {
+      const createdEvent = await addCalendarIdeaDirect({
+        date: toISODate(date),
+        title: trimmedTitle,
+        description: directDescription.trim() ? directDescription.trim() : null,
+        platform: directPlatform,
+        difficulty: directDifficulty,
+      });
+      setDirectTitle("");
+      setDirectDescription("");
+      setDirectPlatform("BOOKTOK");
+      setDirectDifficulty(2);
+      onEventSelect?.(createdEvent);
+      onEventsChange?.();
+    } catch (err) {
+      console.error("Failed to add calendar idea", err);
+      setActionError("Failed to add idea directly to calendar");
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
   return (
     <div
       className={`${s.drawerView} ${variant === "mobile" ? s.drawerViewMobile : ""} ${
@@ -672,7 +714,7 @@ export const DrawerView = ({
       {actionError && <p className={s.errorMessage}>{actionError}</p>}
       {showDayList && hasDateIdeas && (
         <div className={s.ideaList}>
-          <h3 className={s.sectionHeading}>Ideas scheduled this day</h3>
+          <h3 className={s.sectionHeading}>Posts scheduled this day</h3>
           <ul>
             {dateIdeas.map((calendarEvent) => (
               <li key={calendarEvent.id}>
@@ -703,6 +745,74 @@ export const DrawerView = ({
       )}
       {showDayList && !hasDateIdeas && !idea && (
         <p>No idea scheduled for this date.</p>
+      )}
+      {showDayList && date && (
+        <div className={s.quickAddSection}>
+          <h3 className={s.sectionHeading}>Add Directly To This Day</h3>
+          <div className={s.quickAddGrid}>
+            <label className={s.formControl}>
+              <span>Title</span>
+              <input
+                type="text"
+                value={directTitle}
+                onChange={(event) => setDirectTitle(event.target.value)}
+                className={s.textInput}
+                placeholder="Quick idea title"
+              />
+            </label>
+            <label className={s.formControl}>
+              <span>Platform</span>
+              <select
+                value={directPlatform}
+                onChange={(event) =>
+                  setDirectPlatform(event.target.value as Idea["platform"])
+                }
+                className={s.selectInput}
+              >
+                <option value="BOOKTOK">BookTok</option>
+                <option value="DEVTOK">DevTok</option>
+              </select>
+            </label>
+            <label className={s.formControl}>
+              <span>Difficulty</span>
+              <select
+                value={directDifficulty}
+                onChange={(event) =>
+                  setDirectDifficulty(
+                    Number(event.target.value) as Idea["difficulty"]
+                  )
+                }
+                className={s.selectInput}
+              >
+                {difficultyOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <label className={s.formControl}>
+            <span>Notes</span>
+            <textarea
+              value={directDescription}
+              onChange={(event) => setDirectDescription(event.target.value)}
+              className={s.textArea}
+              rows={4}
+              placeholder="Optional notes for this scheduled post"
+            />
+          </label>
+          <div className={s.quickAddActions}>
+            <button
+              type="button"
+              className={`${s.summaryButton} ${s.summaryButtonPrimary}`}
+              onClick={handleDirectAdd}
+              disabled={actionLoading === "direct-add"}
+            >
+              {actionLoading === "direct-add" ? "Adding…" : "Add to calendar"}
+            </button>
+          </div>
+        </div>
       )}
       <DatePickerDialog
         isOpen={scheduleOpen}
