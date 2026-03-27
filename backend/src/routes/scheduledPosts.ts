@@ -23,17 +23,20 @@ function validateEnum<T>(value: unknown, allowed: T[]): T {
 export async function scheduledPostsRoutes(fastify: FastifyInstance) {
   fastify.post("/scheduled-posts", async (request, reply) => {
     try {
-      const { ideaId, date, description, status } = request.body as {
-        ideaId: string;
+      const { ideaId, date, description, status, title, platform, difficulty } = request.body as {
+        ideaId?: string;
         date: string;
         description?: string | null;
         status?: "NOT_STARTED" | "PREPARING" | "READY" | "POSTED";
+        title?: string;
+        platform?: "BOOKTOK" | "DEVTOK";
+        difficulty?: number;
       };
 
-      if (!ideaId || !date) {
+      if (!date) {
         return reply
           .status(400)
-          .send({ message: "Missing fields: ideaId and date required" });
+          .send({ message: "Missing field: date is required" });
       }
 
       const validDescription = description
@@ -44,16 +47,49 @@ export async function scheduledPostsRoutes(fastify: FastifyInstance) {
         : "NOT_STARTED";
 
       try {
-        return await prisma.scheduledPost.create({
-          data: {
-            ideaId,
-            date: new Date(date),
-            description: validDescription,
-            status: validStatus,
-          },
-          include: {
-            idea: true,
-          },
+        return await prisma.$transaction(async (tx) => {
+          let resolvedIdeaId = ideaId;
+          if (!resolvedIdeaId) {
+            const validTitle = validateString(title, 500);
+            if (!validTitle) {
+              throw new Error(
+                "Missing fields: either ideaId or title and platform are required",
+              );
+            }
+
+            const validPlatform = validateEnum(platform, [
+              "BOOKTOK",
+              "DEVTOK",
+            ]) as "BOOKTOK" | "DEVTOK";
+            const validDifficulty =
+              difficulty && (difficulty < 1 || difficulty > 3)
+                ? 2
+                : difficulty ?? 2;
+
+            const hiddenIdea = await tx.idea.create({
+              data: {
+                title: validTitle,
+                description: validDescription,
+                platform: validPlatform,
+                difficulty: validDifficulty,
+                status: "PLANNED",
+                listed: false,
+              },
+            });
+            resolvedIdeaId = hiddenIdea.id;
+          }
+
+          return tx.scheduledPost.create({
+            data: {
+              ideaId: resolvedIdeaId,
+              date: new Date(date),
+              description: validDescription,
+              status: validStatus,
+            },
+            include: {
+              idea: true,
+            },
+          });
         });
       } catch (error: any) {
         if (error.code === "P2002") {
