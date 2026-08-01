@@ -15,7 +15,10 @@ fastify.get("/health", async () => {
 });
 
 fastify.register(cors, {
-  origin: "http://localhost:5173",
+  origin: [
+    "http://localhost:5173",
+    "https://social.ellimac.dev",
+  ],
   methods: ["GET", "POST", "PUT", "DELETE"],
   credentials: true,
 });
